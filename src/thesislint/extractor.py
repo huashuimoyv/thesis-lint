@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from itertools import pairwise
 from types import SimpleNamespace
 
 from docx.oxml.ns import qn
@@ -27,7 +28,7 @@ _HEADING_HINT = re.compile(r"heading|标题", re.IGNORECASE)
 _HEADING_LEVEL = re.compile(r"(?:heading|标题)\s*([1-9])", re.IGNORECASE)
 _ENTRY_START = NUM_RE
 _ENTRY_BREAK = re.compile(rf"[\r\n]+(?=[^\S\r\n]*{NUMBER_MARKER})")
-_TABLE_HEADER = re.compile(r"^(?:序号|编号)\s*(?:参考文献|文献(?:名称|条目)?)$")
+_TABLE_HEADER = re.compile(r"(?:(?:序号|编号)\s*(?:参考文献|文献(?:名称|条目)?)\s*)+")
 _TEXT_CONTAINERS = {
     qn(tag) for tag in ("w:r", "w:hyperlink", "w:fldSimple", "w:sdt", "w:sdtContent")
 }
@@ -240,14 +241,15 @@ def _iter_document_blocks(document, section_keyword: str = "参考文献"):
                     # 正文行完整保留，避免把开头带引用的单元格误当成文献条目。
                     yield row_block
                     continue
-                # 只在判断开头时合并空白；输出保留格内换行，供后续逐条拆分。
-                entry_cells = [part for part in parts if _ENTRY_START.match(" ".join(part.split()))]
-                row_texts = entry_cells if len(entry_cells) > 1 else [" ".join(parts)]
-                for row_text in row_texts:
-                    if _TABLE_HEADER.fullmatch(" ".join(row_text.split())):
-                        continue
+                if _TABLE_HEADER.fullmatch(row_block.text):
+                    continue
+                # 多个编号格各自带上右侧续格，保留格内换行供后续分条。
+                starts = [i for i, part in enumerate(parts) if _ENTRY_START.match(part)]
+                if len(starts) < 2:
+                    starts = [0]
+                for start, end in pairwise([*starts, len(parts)]):
                     yield SimpleNamespace(
-                        text=row_text,
+                        text=" ".join(parts[start:end]),
                         style=SimpleNamespace(name=""),
                     )
 

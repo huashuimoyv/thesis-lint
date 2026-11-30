@@ -100,6 +100,27 @@ class TestExitCodes:
 
 
 class TestFixedOutput:
+    def test_side_by_side_number_columns_export_complete_references(self, tmp_path, capsys):
+        doc = Document()
+        doc.add_paragraph("参考了文献[1,2]。")
+        doc.add_heading("参考文献", level=1)
+        table = doc.add_table(rows=2, cols=4)
+        first, second = "张三. 题一[J]. 学报, 2024.", "李四. 题二[J]. 学报, 2023."
+        for row, values in zip(
+            table.rows,
+            [("序号", "参考文献", "编号", "文献条目"), ("[1]", first, "[2]", second)],
+            strict=True,
+        ):
+            for cell, value in zip(row.cells, values, strict=True):
+                cell.text = value
+        path = tmp_path / "并排文献.docx"
+        doc.save(path)
+        original = path.read_bytes()
+
+        assert main([str(path), "--format", "fixed", "--strict"]) == 0
+        assert capsys.readouterr().out.splitlines() == [f"[1] {first}", f"[2] {second}"]
+        assert path.read_bytes() == original
+
     def test_reference_list_can_be_saved_even_if_source_has_errors(self, tmp_path, capsys):
         path = _make_docx(tmp_path / "refs.docx", ["张三. 题名[J]. 学报, 2024"], "References")
         original = path.read_bytes()

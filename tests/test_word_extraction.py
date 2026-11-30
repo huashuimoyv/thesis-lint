@@ -272,6 +272,42 @@ def test_identical_independent_cells_are_not_deduplicated(tmp_path):
     assert sum(issue.code == "S002" for issue in check_entries(bib.entries)[1]) == 3
 
 
+def test_parallel_table_entries_keep_middle_and_trailing_cells(tmp_path):
+    document = Document()
+    document.add_paragraph("这些结论见[1-3]。")
+    document.add_heading("参考文献", level=1)
+    table = document.add_table(rows=1, cols=5)
+    cells = table.rows[0].cells
+    cells[0].text = "[1] 张三. 文一[J]."
+    cells[1].text = "学报, 2024.\n[2] 李四. 文二[J]. 学报, 2023."
+    cells[2].text = "［３］"
+    cells[3].text = "王五. 文三[M]."
+    cells[4].text = "北京: 出版社, 2022."
+
+    bib = find_bibliography_in_document(_reload(document, tmp_path))
+
+    assert bib.entries == [
+        "[1] 张三. 文一[J]. 学报, 2024.",
+        "[2] 李四. 文二[J]. 学报, 2023.",
+        "［３］ 王五. 文三[M]. 北京: 出版社, 2022.",
+    ]
+    assert bib.line_numbers == [3, 3, 4]
+    citations = check_citations(bib)
+    assert citations.checked and not citations.issues
+
+
+def test_table_header_words_in_a_reference_are_preserved(tmp_path):
+    document = Document()
+    document.add_heading("参考文献", level=1)
+    table = document.add_table(rows=1, cols=2)
+    table.cell(0, 0).text = "编号"
+    table.cell(0, 1).text = "文献条目管理方法[J]. 学报, 2024."
+
+    bib = find_bibliography_in_document(_reload(document, tmp_path))
+
+    assert bib.entries == ["编号 文献条目管理方法[J]. 学报, 2024."]
+
+
 def test_vertical_body_merge_keeps_following_document_positions(tmp_path):
     document = Document()
     table = document.add_table(rows=2, cols=1)
