@@ -308,6 +308,27 @@ def test_table_header_words_in_a_reference_are_preserved(tmp_path):
     assert bib.entries == ["编号 文献条目管理方法[J]. 学报, 2024."]
 
 
+@pytest.mark.parametrize("layout", ["paragraphs", "manual_break", "columns"])
+def test_wrapped_bracketed_year_with_pages_remains_in_the_reference(tmp_path, layout):
+    document = Document()
+    document.add_heading("参考文献", level=1)
+    parts = ["[1] 张三. 研究[J]. 学报,", "[2024]: 1-9.", "[2025] 李四. 第二篇[J]. 学报, 2023."]
+    if layout == "columns":
+        table = document.add_table(rows=1, cols=len(parts))
+        for cell, part in zip(table.rows[0].cells, parts, strict=True):
+            cell.text = part
+    elif layout == "manual_break":
+        parts[1] = "［２０２４］：1-9."
+        document.add_paragraph("\n".join(parts))
+    else:
+        for part in parts:
+            document.add_paragraph(part)
+
+    bib = find_bibliography_in_document(_reload(document, tmp_path))
+
+    assert bib.entries == [" ".join(parts[:2]), parts[2]]
+
+
 def test_vertical_body_merge_keeps_following_document_positions(tmp_path):
     document = Document()
     table = document.add_table(rows=2, cols=1)

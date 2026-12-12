@@ -12,7 +12,6 @@ from dataclasses import dataclass
 
 from .parser import parse_reference
 from .patterns import (
-    CITE_DATE_RE,
     FULLWIDTH_PUNCT,
     NUM_RE,
     PERSONAL_AUTHOR_RE,
@@ -84,7 +83,7 @@ def check_entry(raw: str) -> list[Issue]:
     if is_online:
         if not URL_RE.search(body):
             issues.append(Issue(ERROR, "E003", "电子资源（/OL）缺少获取路径（网址）"))
-        if not CITE_DATE_RE.search(body):
+        if fields.access_date is None:
             issues.append(Issue(WARN, "W002", "电子资源建议标注引用日期，如 [2025-01-01]"))
 
     if not fields.years:

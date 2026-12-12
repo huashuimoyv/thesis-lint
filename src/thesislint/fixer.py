@@ -14,7 +14,6 @@ from dataclasses import dataclass, field
 from .checker import check_entry
 from .parser import find_page_range, parse_reference
 from .patterns import (
-    CITE_DATE_RE,
     FULLWIDTH_PUNCT,
     FULLWIDTH_TRANS,
     LOCATOR_RE,
@@ -120,7 +119,7 @@ def fix_entry(text: str, new_index: int, *, renumber: bool = True) -> EntryFix:
     if tag_match and "/OL" in tag_match.group(1):
         if not URL_RE.search(work):
             unresolved.append("电子资源缺少获取路径（网址）")
-        if not CITE_DATE_RE.search(work):
+        if fields.access_date is None:
             unresolved.append("电子资源建议补充引用日期 [YYYY-MM-DD]")
 
     if fields.page_range_ambiguous:

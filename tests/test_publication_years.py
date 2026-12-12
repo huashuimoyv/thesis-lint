@@ -46,3 +46,37 @@ def test_publication_year_is_shared_between_check_and_fix(entry, years):
     assert parse_reference(entry).years == years
     assert not any(issue.code == "E004" for issue in check_entry(entry))
     assert not any("年份" in message for message in fix_entry(entry, 1).unresolved)
+
+
+@pytest.mark.parametrize("date", ["[2025-01-01]", "［2025-01-01］"])
+@pytest.mark.parametrize("published", [False, True])
+def test_online_access_date_is_distinct_from_publication_year(date, published):
+    publication = "(2024-03-12)" if published else ""
+    entry = f"[1] 张三. 资料[EB/OL]. {publication}{date}. https://example.org/p."
+
+    fields = parse_reference(entry)
+    assert fields.years == (("2024",) if published else ())
+    assert fields.access_date == date
+    assert {issue.code for issue in check_entry(entry)} == (set() if published else {"E004"})
+    result = fix_entry(entry, 1)
+    assert result.fixed == entry
+    assert not any("引用日期" in note for note in result.unresolved)
+    assert any("年份" in note for note in result.unresolved) is (not published)
+
+
+@pytest.mark.parametrize(
+    "title,locator",
+    [
+        ("索引[2025-01-01]", "https://example.org/p"),
+        ("资料", "https://example.org/p?q=[2025-01-01]"),
+        ("资料", "https://example.org/p doi: 10.1234/p[2025-01-01]"),
+    ],
+)
+def test_title_or_locator_date_does_not_fulfil_access_date(title, locator):
+    entry = f"[1] 张三. {title}[EB/OL]. 2024. {locator}."
+
+    assert parse_reference(entry).access_date is None
+    assert {issue.code for issue in check_entry(entry)} == {"W002"}
+    result = fix_entry(entry, 1)
+    assert result.fixed == entry
+    assert any("引用日期" in note for note in result.unresolved)

@@ -17,7 +17,7 @@ from docx.oxml.text.paragraph import CT_P
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
-from .patterns import NUM_RE, NUMBER_MARKER, TAG_RE
+from .patterns import NUMBER_MARKER, TAG_RE
 
 # 常见的中断章节标题，匹配到即认为参考文献部分结束
 _SECTION_STOP = re.compile(
@@ -26,8 +26,11 @@ _SECTION_STOP = re.compile(
 
 _HEADING_HINT = re.compile(r"heading|标题", re.IGNORECASE)
 _HEADING_LEVEL = re.compile(r"(?:heading|标题)\s*([1-9])", re.IGNORECASE)
-_ENTRY_START = NUM_RE
-_ENTRY_BREAK = re.compile(rf"[\r\n]+(?=[^\S\r\n]*{NUMBER_MARKER})")
+# “[2024]: 1-9”可以是折行的出版年和页码；四位编号后直接接作者时仍分条。
+_YEAR_WITH_PAGES = r"(?:\[\d{4}\]|［\d{4}］)\s*[:：]\s*[A-Za-z]?\d"
+_ENTRY_MARKER = rf"(?!{_YEAR_WITH_PAGES}){NUMBER_MARKER}"
+_ENTRY_START = re.compile(_ENTRY_MARKER)
+_ENTRY_BREAK = re.compile(rf"[\r\n]+(?=[^\S\r\n]*{_ENTRY_MARKER})")
 _TABLE_HEADER = re.compile(r"(?:(?:序号|编号)\s*(?:参考文献|文献(?:名称|条目)?)\s*)+")
 _TEXT_CONTAINERS = {
     qn(tag) for tag in ("w:r", "w:hyperlink", "w:fldSimple", "w:sdt", "w:sdtContent")

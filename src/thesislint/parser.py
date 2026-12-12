@@ -65,6 +65,7 @@ class ReferenceFields:
     publication_place: str | None
     publisher: str | None
     page_range_ambiguous: bool = False
+    access_date: str | None = None
 
 
 def parse_reference(raw: str) -> ReferenceFields:
@@ -98,8 +99,11 @@ def parse_reference(raw: str) -> ReferenceFields:
 
     publication_place = None
     publisher = None
+    access_date = None
     if tag_match:
         after_tag = body[tag_match.end() :]
+        if date_match := CITE_DATE_RE.search(LOCATOR_RE.sub(" ", after_tag)):
+            access_date = date_match.group()
         before_year = body[tag_match.end() : year_matches[0].start()] if year_matches else after_tag
         publication_match = PUBLICATION_RE.search(before_year)
         if publication_match:
@@ -119,4 +123,5 @@ def parse_reference(raw: str) -> ReferenceFields:
         publication_place=publication_place,
         publisher=publisher,
         page_range_ambiguous=len(page_candidates) > 1,
+        access_date=access_date,
     )

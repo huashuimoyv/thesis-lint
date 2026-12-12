@@ -39,7 +39,8 @@ YEAR_RE = re.compile(r"(?:\d{4}|\(\d{4}-\d{2}-\d{2}\))")
 URL_RE = re.compile(r"https?://", re.IGNORECASE)
 # 定位连续的资源地址片段；供字段解析屏蔽与自动修正保护共用。
 LOCATOR_RE = re.compile(r"(?i)(?:https?://|\b10\.\d{2,9}/)\S+")
-CITE_DATE_RE = re.compile(r"\[\d{4}-\d{2}-\d{2}\]")
+_DATE = r"\d{4}-\d{2}-\d{2}"
+CITE_DATE_RE = re.compile(rf"(?:\[{_DATE}\]|［{_DATE}］)")
 
 # ---- 全角标点 ----
 # 映射表是唯一事实来源，字符集由它反推，两边不可能再不一致。
