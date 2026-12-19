@@ -2,6 +2,7 @@
 
 import pytest
 from docx import Document
+from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_BREAK
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -72,6 +73,91 @@ def _wrap_blocks_in_content_control(*elements):
     for element in elements:
         content.append(element)
     return control
+
+
+@pytest.mark.parametrize(
+    "style,layout,keyword",
+    [
+        ("TOC 1", "paragraph", "参考文献"),
+        ("目录 2", "table", "参考文献"),
+        ("toc3", "control", "Selected References"),
+    ],
+)
+def test_toc_entry_does_not_start_bibliography_or_shift_positions(tmp_path, style, layout, keyword):
+    document = Document()
+    toc = document.styles.add_style(style, WD_STYLE_TYPE.PARAGRAPH)
+    document.add_paragraph("目录")
+    if layout == "table":
+        item = document.add_table(rows=1, cols=1).cell(0, 0).paragraphs[0]
+    else:
+        item = document.add_paragraph()
+    item.style = toc
+    item.add_run(keyword)
+    if layout == "control":
+        _wrap_blocks_in_content_control(item._p)
+    document.add_heading("正文", level=1)
+    document.add_paragraph("研究依据[1]。")
+    document.add_paragraph(keyword)
+    document.add_paragraph(_entry(1))
+
+    reloaded = _reload(document, tmp_path)
+    bib = find_bibliography_in_document(reloaded, keyword)
+
+    assert bib.entries == [_entry(1)]
+    assert bib.line_numbers == [6]
+    checked = check_citations(bib)
+    assert checked.checked and not checked.issues
+    assert [(c.line, c.raw) for c in checked.citations] == [(4, "[1]")]
+    if layout == "paragraph":
+        assert find_bibliography(reloaded.paragraphs, keyword) == bib
+
+
+def test_toc_numbers_are_not_citations_and_field_end_is_still_processed(tmp_path):
+    document = Document()
+    toc = document.styles.add_style("TOC 2", WD_STYLE_TYPE.PARAGRAPH)
+    start = document.add_paragraph()
+    _field_marker(start._p, "begin")
+    row = document.add_table(rows=1, cols=2).rows[0]
+    item = row.cells[0].paragraphs[0]
+    item.style = toc
+    _field_marker(item._p, "end")
+    item.add_run("研究方法[99]\t5")
+    row.cells[1].text = "正文引用[1]。"
+    document.add_paragraph("研究方法[98]\t6", style=toc)
+    document.add_heading("参考文献", level=1)
+    document.add_paragraph(_entry(1))
+
+    bib = find_bibliography_in_document(_reload(document, tmp_path))
+
+    assert bib.line_numbers == [5]
+    checked = check_citations(bib)
+    assert [(c.line, c.raw) for c in checked.citations] == [(2, "[1]")]
+    assert checked.checked and not checked.issues
+
+
+def test_toc_only_does_not_turn_subsequent_body_into_references(tmp_path):
+    document = Document()
+    toc = document.styles.add_style("目录1", WD_STYLE_TYPE.PARAGRAPH)
+    document.add_paragraph("参考文献", style=toc)
+    document.add_paragraph("这部分仍是正文。")
+    assert not find_bibliography_in_document(_reload(document, tmp_path)).found
+
+
+def test_toc_style_id_survives_renaming_without_hiding_similarly_named_body_style(tmp_path):
+    document = Document()
+    toc = document.styles.add_style("TOC 1", WD_STYLE_TYPE.PARAGRAPH)
+    toc.name = "自定义目录项"
+    body = document.styles.add_style("目录 1 说明", WD_STYLE_TYPE.PARAGRAPH)
+    document.add_paragraph("参考文献", style=toc)
+    document.add_paragraph("依据[1]。", style=body)
+    document.add_paragraph("参考文献")
+    document.add_paragraph(_entry(1))
+
+    bib = find_bibliography_in_document(_reload(document, tmp_path))
+
+    assert bib.entries == [_entry(1)]
+    assert bib.body_paragraphs == ["", "依据[1]。"]
+    assert check_citations(bib).checked
 
 
 @pytest.mark.parametrize("references_in_table", [False, True])

@@ -26,6 +26,7 @@ _SECTION_STOP = re.compile(
 
 _HEADING_HINT = re.compile(r"heading|标题", re.IGNORECASE)
 _HEADING_LEVEL = re.compile(r"(?:heading|标题)\s*([1-9])", re.IGNORECASE)
+_TOC_STYLE = re.compile(r"(?:TOC|目录)\s*[1-9]", re.IGNORECASE)
 # “[2024]: 1-9”可以是折行的出版年和页码；四位编号后直接接作者时仍分条。
 _YEAR_WITH_PAGES = r"(?:\[\d{4}\]|［\d{4}］)\s*[:：]\s*[A-Za-z]?\d"
 _ENTRY_MARKER = rf"(?!{_YEAR_WITH_PAGES}){NUMBER_MARKER}"
@@ -82,6 +83,14 @@ def _is_heading(paragraph) -> bool:
     return bool(_HEADING_HINT.search(style))
 
 
+def _is_toc_entry(paragraph) -> bool:
+    style = getattr(paragraph, "style", None)
+    return bool(
+        _TOC_STYLE.fullmatch(getattr(style, "name", "") or "")
+        or _TOC_STYLE.fullmatch(getattr(style, "style_id", "") or "")
+    )
+
+
 def _heading_level(paragraph) -> int | None:
     style = getattr(getattr(paragraph, "style", None), "name", "") or ""
     match = _HEADING_LEVEL.search(style)
@@ -105,8 +114,8 @@ def _section_heading_pattern(section_keyword: str) -> re.Pattern[str] | None:
 
 def _is_section_heading(paragraph, keyword_re: re.Pattern[str] | None) -> bool:
     text = _paragraph_text(paragraph)
-    # 完整匹配已经排除了正文提及，无须再限制显式指定的章节标题长度。
-    return bool(keyword_re is not None and keyword_re.fullmatch(text))
+    # 隐藏页码的目录项可能与真正的章节标题完全相同。
+    return bool(keyword_re and keyword_re.fullmatch(text) and not _is_toc_entry(paragraph))
 
 
 def _is_section_end(paragraph, section_level: int | None) -> bool:
@@ -131,7 +140,8 @@ def find_bibliography(paragraphs, section_keyword: str = "参考文献") -> Bibl
     result = Bibliography()
     fields: list[bool] = []
     paragraphs = [_paragraph_block(paragraph, fields) for paragraph in paragraphs]
-    result.body_paragraphs = [_paragraph_text(p) for p in paragraphs]
+    # 目录中的方括号不参与正文核对，空块保留后续引用的位置。
+    result.body_paragraphs = ["" if _is_toc_entry(p) else _paragraph_text(p) for p in paragraphs]
     keyword_re = _section_heading_pattern(section_keyword)
     if keyword_re is None:
         return result
@@ -229,8 +239,12 @@ def _iter_document_blocks(document, section_keyword: str = "参考文献"):
                         for element in _iter_block_elements(cell._tc)
                         if isinstance(element, CT_P)
                     )
+                    # 先读取域标记，再过滤目录段落，防止跨单元格的域状态丢失。
+                    blocks = (_paragraph_block(paragraph, fields) for paragraph in paragraphs)
                     cell_text = "\n".join(
-                        _paragraph_block(paragraph, fields).text for paragraph in paragraphs
+                        block.text
+                        for block in blocks
+                        if in_bibliography or not _is_toc_entry(block)
                     ).strip()
                     if cell_text:
                         parts.append(cell_text)
